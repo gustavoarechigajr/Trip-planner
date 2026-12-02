@@ -1,0 +1,86 @@
+{
+ "format": "trip-planner/1",
+ "id": "example-tokyo",
+ "lang": "en",
+ "title": "Example: 3 days in Tokyo",
+ "titleLocal": "東京",
+ "subtitle": "A sample trip to show how the app works. Import your own trip file from the Trips tab.",
+ "timezone": "Asia/Tokyo",
+ "start": "2027-04-02",
+ "end": "2027-04-04",
+ "home": "hotel",
+ "homeLabel": "Hotel",
+ "places": {
+  "hotel": {"name": "Hotel (Shinjuku)", "lat": 35.6909, "lon": 139.7003, "q": "Shinjuku Station"},
+  "hnd": {"name": "Haneda Airport T3", "lat": 35.5494, "lon": 139.7798, "q": "Haneda Airport Terminal 3"},
+  "sensoji": {"name": "Sensō-ji", "lat": 35.7148, "lon": 139.7967, "q": "Senso-ji"},
+  "nakamise": {"name": "Nakamise Street", "lat": 35.7118, "lon": 139.7963, "q": "Nakamise Shopping Street"},
+  "skytree": {"name": "Tokyo Skytree", "lat": 35.7101, "lon": 139.8107, "q": "Tokyo Skytree"},
+  "meiji": {"name": "Meiji Jingū", "lat": 35.6764, "lon": 139.6993, "q": "Meiji Jingu"},
+  "takeshita": {"name": "Takeshita Street", "lat": 35.6717, "lon": 139.7036, "q": "Takeshita Street Harajuku"},
+  "hachiko": {"name": "Shibuya Crossing", "lat": 35.6595, "lon": 139.7005, "q": "Shibuya Scramble Crossing"},
+  "ramen": {"name": "Ramen lunch", "lat": 35.6600, "lon": 139.6984, "q": "ramen Shibuya", "food": true},
+  "gyoen": {"name": "Shinjuku Gyoen", "lat": 35.6852, "lon": 139.7100, "q": "Shinjuku Gyoen National Garden"},
+  "omoide": {"name": "Omoide Yokochō", "lat": 35.6930, "lon": 139.6995, "q": "Omoide Yokocho", "food": true}
+ },
+ "days": [
+  {"id": "d1", "date": "2027-04-02", "label": "Fri Apr 2", "short": "Arrive", "title": "Arrive in Tokyo",
+   "summary": "Land at Haneda, train to the hotel, dinner in an old alley.", "weather": {"text": "Sunny", "temp": "18° / 10°"},
+   "start": "hnd", "end": "hotel",
+   "events": [
+    {"time": "14:00", "title": "Land at Haneda", "note": "Get a Suica card or add Suica to your phone.", "place": "hnd", "flight": "XX 123 · LAX → HND"},
+    {"time": "15:30", "title": "Train to the hotel", "note": "Keikyū Line to Shinagawa, then the Yamanote Line to Shinjuku."},
+    {"time": "17:00", "title": "Check in", "place": "hotel"},
+    {"time": "19:00", "title": "Dinner at Omoide Yokochō", "note": "Tiny yakitori bars under the tracks.", "place": "omoide"}
+   ]},
+  {"id": "d2", "date": "2027-04-03", "label": "Sat Apr 3", "short": "Asakusa", "title": "Old Tokyo and the Skytree",
+   "summary": "Temple in the morning, the tower in the afternoon.", "weather": {"text": "Light rain", "temp": "16° / 11°", "wet": true}, "fitHome": true,
+   "events": [
+    {"time": "08:00", "title": "Leave the hotel", "place": "hotel"},
+    {"time": "08:45", "title": "Sensō-ji", "note": "Go early, before the crowds.", "place": "sensoji"},
+    {"time": "10:00", "title": "Nakamise Street", "note": "Snacks and souvenirs.", "place": "nakamise"},
+    {"time": "12:00", "title": "Tokyo Skytree", "note": "Book the deck online.", "place": "skytree"},
+    {"time": "17:00", "title": "Back to the hotel", "place": "hotel"}
+   ],
+   "alert": "Rain is likely in the afternoon: the Skytree is indoors."},
+  {"id": "d3", "date": "2027-04-04", "label": "Sun Apr 4", "short": "Harajuku", "title": "Harajuku and Shibuya",
+   "summary": "Shrine, street fashion, the famous crossing.", "fitHome": true,
+   "events": [
+    {"time": "09:00", "title": "Meiji Jingū", "place": "meiji"},
+    {"time": "10:30", "title": "Takeshita Street", "place": "takeshita"},
+    {"time": "12:30", "title": "Ramen lunch", "place": "ramen"},
+    {"time": "13:30", "title": "Shibuya Crossing", "place": "hachiko"},
+    {"time": "15:30", "title": "Shinjuku Gyoen", "note": "Cherry blossoms in early April.", "place": "gyoen"},
+    {"time": "18:00", "title": "Back to the hotel", "place": "hotel"}
+   ]}
+ ],
+ "info": {
+  "addressTitle": "Hotel",
+  "address": "Your hotel's address in Japanese goes here, to show a taxi driver",
+  "facts": [["Check-in", "Fri Apr 2 from 15:00"], ["Check-out", "Sun Apr 4 by 11:00"], ["Booking code", "ABC123"]],
+  "weather": [{"day": "Fri Apr 2", "place": "Tokyo", "text": "Sunny, 18° / 10°"}, {"day": "Sat Apr 3", "place": "Tokyo", "text": "Light rain"}]
+ },
+ "todo": [
+  {"tag": "Book", "title": "Skytree tickets", "text": "Cheaper online, pick a time slot."},
+  {"tag": "Do", "title": "Visit Japan Web", "text": "Register passports for the arrival QR code."}
+ ],
+ "costs": {
+  "local": {"code": "JPY", "symbol": "¥"},
+  "home": {"code": "USD", "symbol": "$"},
+  "rate": 0.0065, "people": 2,
+  "items": [
+   {"label": "Flights", "amount": 1600, "currency": "home", "status": "booked"},
+   {"label": "Hotel, 2 nights", "amount": 32000, "currency": "local", "status": "booked"},
+   {"label": "Skytree deck (per person)", "amount": 2100, "currency": "local", "status": "estimate", "perPerson": true},
+   {"label": "Food per person per day", "amount": 5000, "currency": "local", "status": "estimate", "perPerson": true, "perDay": 3, "editable": true}
+  ],
+  "note": "Edit the rate and the food budget; your changes are saved on this phone."
+ },
+ "lists": [
+  {"id": "food", "title": "Places to eat", "sections": [{"title": "Cheap eats near the hotel", "intro": "Green cards are favorites.",
+   "groups": [{"name": "Noodles", "items": [
+    {"name": "Fuunji", "desc": "Thick dipping noodles (tsukemen). Expect a line.", "price": "~¥1,000", "where": "5 min walk", "hours": "11:00–21:00", "q": "Fuunji Shinjuku", "pick": true},
+    {"name": "Menya Musashi", "desc": "Rich, punchy ramen.", "price": "~¥1,200", "where": "8 min walk", "q": "Menya Musashi Shinjuku"}]}]}]}
+ ],
+ "transit": {"tokyo": true}
+}

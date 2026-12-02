@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tokyo transit map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=Zen+Kaku+Gothic+New:wght@700;900&display=swap">
+<style>
+/* VOICE: practical, calm, like a station guide you can trust at 7 am.
+   IDEA: the route map board on a Tokyo platform, with a ticket-machine style "from / to" finder.
+   PICTURE: a live, pannable map of Tokyo's rail network in official line colours; the chosen route lights up, numbered.
+   COLOUR and TYPE: the itinerary's paper and ink with torii red as the accent. Zen Kaku Gothic titles, Plex Sans text.
+   LAYOUT: map first (top on phones, left on wide screens); route finder, lines, fares and the trip plan in tabs. */
+:root{
+  --paper:#F3F4F2;--card:#FFFFFF;--ink:#18202E;--muted:#5D6676;--line:#DDE0E5;
+  --torii:#C8442F;--torii-soft:#F8E4DF;--ai:#24477F;--ai-soft:#E4EAF4;--warn:#8A5800;--warn-soft:#FBEFD6;
+  --water:#D6E2EC;--land:#F8F7F3;--park:#DDEAD3;--stn:#FFFFFF;--halo:rgba(248,247,243,.92);
+  --f-display:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --paper:#11151C;--card:#1A2029;--ink:#E7EAF0;--muted:#9BA4B3;--line:#2C3441;
+  --torii:#F07A63;--torii-soft:#3A2420;--ai:#8FB0E8;--ai-soft:#1F2C44;--warn:#E8B04A;--warn-soft:#3A2E16;
+  --water:#0E1A26;--land:#1C232D;--park:#1F2E22;--stn:#1A2029;--halo:rgba(28,35,45,.9);color-scheme:dark}}
+:root[data-theme=dark]{
+  --paper:#11151C;--card:#1A2029;--ink:#E7EAF0;--muted:#9BA4B3;--line:#2C3441;
+  --torii:#F07A63;--torii-soft:#3A2420;--ai:#8FB0E8;--ai-soft:#1F2C44;--warn:#E8B04A;--warn-soft:#3A2E16;
+  --water:#0E1A26;--land:#1C232D;--park:#1F2E22;--stn:#1A2029;--halo:rgba(28,35,45,.9);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.5 var(--f-body);overflow-x:clip;padding-left:env(safe-area-inset-left,0);padding-right:env(safe-area-inset-right,0)}
+h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.1;text-wrap:balance}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+a{color:var(--ai)}
+.muted{color:var(--muted)}
+.app{display:grid;grid-template-columns:minmax(0,1fr);min-height:100vh;align-content:start}
+header{padding:calc(14px + env(safe-area-inset-top,0)) 16px 10px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+header h1{font-size:clamp(26px,6vw,36px);font-weight:900}
+header h1 span{color:var(--torii)}
+header p{margin:0;color:var(--muted);font-size:14px}
+.mapbox{position:relative;height:min(56vh,560px);background:var(--water);overflow:hidden;touch-action:none;border-block:1px solid var(--line)}
+.mapbox svg{position:absolute;inset:0;width:100%;height:100%;user-select:none;-webkit-user-select:none}
+.views{position:absolute;top:10px;left:10px;display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.views button{border:0;background:none;border-radius:9px;padding:8px 11px;font-size:14px;font-weight:600;min-height:40px;white-space:nowrap}
+.views button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:22px;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.zoom button.home{font-size:13px;font-weight:600}
+.pop{position:absolute;left:10px;right:10px;bottom:10px;max-width:440px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 44px 12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:15px;max-height:70%;overflow:auto}
+.pop h3{font-size:19px;margin-bottom:2px}
+.pop .x{position:absolute;top:4px;right:4px;width:40px;height:40px;border:0;background:none;font-size:22px;color:var(--muted)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.btn{border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600;min-height:40px;text-decoration:none;display:inline-flex;align-items:center;gap:4px}
+.btn.pri{background:var(--torii);border-color:var(--torii);color:#fff}
+.hint{position:absolute;bottom:10px;right:10px;font-size:12px;color:var(--muted);background:var(--halo);padding:3px 8px;border-radius:8px;pointer-events:none}
+.panel{padding:0 16px 40px}
+.tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--paper);z-index:5;padding-top:8px}
+.tab{border:0;background:none;padding:10px 12px;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap;min-height:44px}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--torii)}
+.finder{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:8px;margin-top:14px;align-items:center}
+.field{position:relative}
+.field label{position:absolute;left:12px;top:7px;font-size:12px;color:var(--muted);font-weight:600;pointer-events:none}
+.field input{width:100%;font-size:17px;padding:24px 40px 8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:56px}
+.field input:focus{border-color:var(--ai);outline:none;box-shadow:0 0 0 2px var(--ai-soft)}
+.field .clr{position:absolute;right:4px;top:8px;width:40px;height:40px;border:0;background:none;color:var(--muted);font-size:20px}
+.swap{grid-column:2;grid-row:1/3;width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:20px}
+.sugg{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:20;max-height:320px;overflow:auto}
+.sugg button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:10px 12px;min-height:44px}
+.sugg button:last-child{border-bottom:0}
+.sugg .dots{display:flex;gap:3px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:14px;min-height:36px}
+.chip.home{border-color:var(--torii);color:var(--torii);font-weight:600}
+.res{margin-top:12px}
+.route{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0;cursor:pointer}
+.route.on{border-color:var(--torii);box-shadow:0 0 0 1px var(--torii)}
+.route h3{font-size:17px;font-family:var(--f-body);font-weight:600;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px}
+.route h3 .big{font-family:var(--f-display);font-size:24px}
+.route h3 .big b{color:var(--torii)}
+.tag{font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:2px}
+.legs{list-style:none;margin:8px 0 0;padding:0}
+.legs li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-top:1px dashed var(--line);font-size:15px}
+.legs .n{width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--paper);font-size:13px;font-weight:600;display:grid;place-items:center;margin-top:1px}
+.legs .n.chg{background:none;border:1.5px dashed var(--muted);color:var(--muted)}
+.legs .fare{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.legs small{color:var(--muted);font-size:14px}
+.pill{display:inline-block;border-radius:6px;padding:0 7px;font-size:13px;font-weight:600;color:#fff;margin-right:6px;white-space:nowrap;vertical-align:1px}
+.tips{margin:8px 0 0;padding:8px 10px 8px 26px;background:var(--ai-soft);border-radius:10px;font-size:14px}
+.tips li+li{margin-top:4px}
+.warn{background:var(--warn-soft);color:var(--ink);border-radius:10px;padding:8px 12px;font-size:14px;margin:8px 0}
+.warn b{color:var(--warn)}
+.grp{margin:18px 0 6px;font-size:18px}
+.days{display:flex;gap:6px;overflow-x:auto;padding:12px 0 4px}
+.day{flex:none;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 12px;text-align:left;line-height:1.25;min-height:44px}
+.day small{display:block;font-size:12px;color:var(--muted)}
+.day span{font-weight:600;font-size:14px;white-space:nowrap}
+.day[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.day[aria-pressed=true] small{color:inherit;opacity:.75}
+.trip{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:8px 0}
+.trip b{display:block}
+.trip p{margin:4px 0 0;font-size:15px}
+.lineitem{display:grid;grid-template-columns:14px minmax(0,1fr);gap:0 12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 12px;margin:5px 0;min-height:44px}
+.lineitem i{grid-row:1/3;width:14px;border-radius:7px;align-self:stretch}
+.lineitem small{color:var(--muted);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:6px 0 12px;background:var(--card)}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.prose{max-width:70ch}
+.prose ul{padding-left:20px}
+.prose li{margin:4px 0}
+.src{font-size:13px;color:var(--muted);margin-top:24px}
+svg text{font-family:var(--f-body);paint-order:stroke;stroke:var(--halo);stroke-width:3.5px;stroke-linejoin:round;fill:var(--ink)}
+@media (min-width:900px){
+  .app{grid-template-columns:minmax(0,1.35fr) minmax(400px,1fr);grid-template-rows:auto 1fr;height:100vh}
+  header{grid-column:1/3}
+  .mapbox{height:auto;border:1px solid var(--line);border-left:0;border-bottom:0}
+  .panel{overflow-y:auto;height:100%}
+}
+.backapp{display:inline-block;margin-bottom:6px;font-weight:600;text-decoration:none;color:var(--torii)}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <a class="backapp" href="../../#/go">← Trip</a>
+  <h1>Tokyo transit <span>map</span></h1>
+  <p>Any station to any station · JR, Metro, Toei & private lines · Suica fares per adult</p>
+</header>
+<div class="mapbox" id="mapbox">
+  <svg id="map" role="img" aria-label="Map of Tokyo's train and subway lines"></svg>
+  <div class="views" role="group" aria-label="Map area">
+    <button data-view="tokyo" aria-pressed="true">Central</button>
+    <button data-view="wide" aria-pressed="false">Greater Tokyo</button>
+    <button data-view="fuji" aria-pressed="false">Mt. Fuji</button>
+  </div>
+  <div class="zoom">
+    <button id="zin" aria-label="Zoom in">+</button>
+    <button id="zout" aria-label="Zoom out">−</button>
+    <button id="zhome" class="home" aria-label="Center on home">Home</button>
+  </div>
+  <div class="hint" id="hint">Drag, pinch, tap any station</div>
+  <div class="pop" id="pop" hidden></div>
+</div>
+<main class="panel">
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="find" aria-selected="true">Route</button>
+    <button class="tab" role="tab" data-tab="lines" aria-selected="false">Lines</button>
+    <button class="tab" role="tab" data-tab="fares" aria-selected="false">Suica & fares</button>
+    <button class="tab" role="tab" data-tab="plan" aria-selected="false">My plan</button>
+  </nav>
+  <section id="t-find">
+    <div class="finder">
+      <div class="field"><label for="fFrom">From</label><input id="fFrom" autocomplete="off" placeholder="Station or place"><button class="clr" data-clr="fFrom" aria-label="Clear">×</button><div class="sugg" id="sFrom" hidden></div></div>
+      <button class="swap" id="swap" aria-label="Swap from and to">⇅</button>
+      <div class="field"><label for="fTo">To</label><input id="fTo" autocomplete="off" placeholder="Station or place"><button class="clr" data-clr="fTo" aria-label="Clear">×</button><div class="sugg" id="sTo" hidden></div></div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="res" id="res"></div>
+  </section>
+  <section id="t-lines" hidden></section>
+  <section id="t-fares" hidden class="prose">
+    <h2 class="grp">Paying with Suica</h2>
+    <ul>
+      <li>Tap in and out at every gate. Each company charges its own fare, so a JR → Metro trip is two fares. Changing between lines of the same company is one fare.</li>
+      <li>Tokyo Metro ↔ Toei subway: you get ¥70 off the total when you change within 60 minutes.</li>
+      <li>Top up at any ticket machine with cash. Keep about ¥1,500 on the card for a normal day.</li>
+      <li>City buses: board at the front and tap once. Toei buses are a flat ¥210 in central Tokyo.</li>
+      <li>Reserved seats (Shinkansen, Fuji Excursion, highway buses) need a ticket bought ahead. Suica only pays the basic fare.</li>
+    </ul>
+    <h2 class="grp">JR East IC fares (since Mar 14, 2026)</h2>
+    <table><thead><tr><th>Distance</th><th class="num">Suica</th><th>Example</th></tr></thead><tbody>
+      <tr><td>1–3 km</td><td class="num">¥155</td><td>Shin-Ōkubo → Shinjuku</td></tr>
+      <tr><td>4–6 km</td><td class="num">¥199</td><td>Shinjuku → Shibuya</td></tr>
+      <tr><td>7–10 km</td><td class="num">¥209</td><td>Tokyo → Shinagawa</td></tr>
+      <tr><td>11–15 km</td><td class="num">¥253</td><td>Tokyo → Shinjuku</td></tr>
+      <tr><td>Longer</td><td class="num">~</td><td>About 5% above the old fares; the app estimates these</td></tr>
+    </tbody></table>
+    <h2 class="grp">Subway IC fares</h2>
+    <table><thead><tr><th>Tokyo Metro</th><th class="num">Suica</th><th>Toei</th><th class="num">Suica</th></tr></thead><tbody>
+      <tr><td>1–6 km</td><td class="num">¥178</td><td>1–4 km</td><td class="num">¥178</td></tr>
+      <tr><td>7–11 km</td><td class="num">¥209</td><td>5–9 km</td><td class="num">~¥220</td></tr>
+      <tr><td>12–19 km</td><td class="num">¥252</td><td>10–15 km</td><td class="num">~¥272</td></tr>
+      <tr><td>20–27 km</td><td class="num">¥293</td><td>16–21 km</td><td class="num">~¥324</td></tr>
+    </tbody></table>
+    <h2 class="grp">Day passes, if you'll ride a lot</h2>
+    <ul>
+      <li>Tokyo Subway Ticket (Metro + Toei, for visitors): ¥1,000 for 24 h, ¥1,500 for 48 h, ¥2,000 for 72 h. Worth it at about 5 subway rides a day. JR lines are not included.</li>
+    </ul>
+    <h2 class="grp">Good to know</h2>
+    <ul>
+      <li>Rush hour is about 7:30–9:30 and 17:30–19:30.</li>
+      <li>Last trains leave around 0:00–0:30.</li>
+    </ul>
+    <p class="src">How estimates work: ride times assume typical speeds plus a few minutes per change, without waiting time. Fares use each company's distance bands (JR and Metro bands are exact; others are approximate, marked ~). For exact times, tap "Live times in Google Maps". Station and line data: Mini Tokyo 3D (MIT licence, Akihiko Kusanagi). Fares from JR East's 2026 revision and Tokyo Metro, checked Dec 2, 2026.</p>
+  </section>
+  <section id="t-plan" hidden></section>
+</main>
+</div>
+<script src="network.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=n=>n.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]/g,"");
+const clean=n=>n.replace(/<.*?>|\(.*?\)/g,"").replace(/^Monorail /,"").trim();
+const hav=(a,b,c,d)=>{const R=6371,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+
+/* ---- network ---- */
+const ST=NET.ST.map(s=>({n:clean(s[0]),ja:s[1],lat:s[2],lon:s[3]}));
+const LN=NET.LN.map(l=>({t0:clean(l[0]),t1:clean(l[1]),id:l[2],n:l[3],ja:l[4],s:l[5],op:l[6],k:l[7],c:l[8],loop:!!l[9],st:l[10]}));
+/* highway bus as an extra line */
+{const a=ST.push({n:"Busta Shinjuku",ja:"バスタ新宿",lat:35.6885,lon:139.7005})-1,b=ST.push({n:"Kawaguchiko",ja:"河口湖",lat:35.4986,lon:138.7686})-1;
+ LN.push({t0:"Busta Shinjuku",t1:"Kawaguchiko",id:"Bus.Kawaguchiko",n:"Highway bus to Kawaguchiko",ja:"高速バス",s:"Bus",op:"Bus",k:"bus",c:"#7B4FB0",loop:false,st:[a,b],time:110,fare:2200,note:"Reserved seat: book on highwaybus.com or Fujiyama Connect. Every 10–20 min."});}
+const ROLE={"JR-East.Yamanote":0,"JR-East.KeihinTohokuNegishi":3.5,"JR-East.ChuoRapid":-3.5,"JR-East.ChuoSobuLocal":3.5,"JR-East.SaikyoKawagoe":-3.5,"JR-East.ShonanShinjuku":-7,"JR-East.Tokaido":7,"JR-East.Yokosuka":-7,"JR-East.Keiyo":0};
+const SPEED={jr:34,jrr:48,m:31,p:38,tram:14,mono:40,fj:32};
+const nodeLine=[];LN.forEach((l,i)=>l.st.forEach(s=>nodeLine[s]=i));
+/* complexes: same name within 1.2 km */
+const CX=[],cxOf=[],byNorm={};
+ST.forEach((s,i)=>{const k=norm(s.n);let c=(byNorm[k]||[]).find(c=>hav(ST[c.nodes[0]].lat,ST[c.nodes[0]].lon,s.lat,s.lon)<1.2);
+  if(!c){c={n:s.n,ja:s.ja,lat:0,lon:0,nodes:[],id:CX.length};CX.push(c);(byNorm[k]=byNorm[k]||[]).push(c)}
+  c.nodes.push(i);cxOf[i]=c.id});
+CX.forEach(c=>{c.lat=c.nodes.reduce((a,i)=>a+ST[i].lat,0)/c.nodes.length;c.lon=c.nodes.reduce((a,i)=>a+ST[i].lon,0)/c.nodes.length;
+  c.lines=[...new Set(c.nodes.map(i=>nodeLine[i]))];c.nk=norm(c.n);
+  const jr=c.nodes.find(i=>LN[nodeLine[i]].op==="JR");if(jr!=null){c.n=ST[jr].n;c.ja=ST[jr].ja}});
+/* graph */
+const ADJ=ST.map(()=>[]);
+LN.forEach((l,li)=>{const v=SPEED[l.k]||34;const st=l.st.slice();if(l.loop)st.push(st[0]);
+  for(let j=0;j<st.length-1;j++){const a=st[j],b=st[j+1];if(a===b)continue;const d=hav(ST[a].lat,ST[a].lon,ST[b].lat,ST[b].lon)*1.1;
+    const t=l.time||(.6+d/v*60);ADJ[a].push({to:b,t,d,line:li,dir:1});ADJ[b].push({to:a,t,d,line:li,dir:-1})}});
+CX.forEach(c=>{for(const a of c.nodes)for(const b of c.nodes)if(a!==b&&nodeLine[a]!==nodeLine[b]){
+  const sameJR=LN[nodeLine[a]].op==="JR"&&LN[nodeLine[b]].op==="JR";const dd=hav(ST[a].lat,ST[a].lon,ST[b].lat,ST[b].lon);
+  ADJ[a].push({to:b,t:(sameJR?3:5)+dd*12,xfer:1,walk:dd})}});
+/* walking links between nearby stations with different names */
+for(let i=0;i<CX.length;i++)for(let j=i+1;j<CX.length;j++){const a=CX[i],b=CX[j];const d=hav(a.lat,a.lon,b.lat,b.lon);
+  const near=d<.38||(d<.8&&(a.nk.includes(b.nk)||b.nk.includes(a.nk)));
+  if(near){for(const x of a.nodes)for(const y of b.nodes){ADJ[x].push({to:y,t:5+d*15,xfer:1,walk:d,out:1});ADJ[y].push({to:x,t:5+d*15,xfer:1,walk:d,out:1})}}}
+
+/* fares */
+const band=(km,tb)=>{for(const[k,f]of tb)if(km<=k)return f;return tb[tb.length-1][1]};
+const JRT=[[3,155],[6,199],[10,209],[15,253],[20,341],[25,418],[30,506],[35,594],[40,682],[45,781],[50,880],[60,1012],[70,1199],[80,1386],[90,1573],[100,1749]];
+const MET=[[6,178],[11,209],[19,252],[27,293],[99,324]],TOE=[[4,178],[9,220],[15,272],[21,324],[27,376],[99,430]];
+function fareOf(op,km,line){
+  if(op==="JR")return[band(Math.ceil(km),JRT),km>15.5];
+  if(op==="Metro")return[band(Math.ceil(km),MET),false];
+  if(op==="Toei")return line.k==="tram"?[168,true]:[band(Math.ceil(km),TOE),km>4.5];
+  if(op==="Bus")return[line.fare,true];
+  if(op==="Fujikyu")return[Math.round(km*40/10)*10,true];
+  if(op==="Monorail")return[Math.round((160+21*km)/10)*10,true];
+  if(line.k==="tram")return[160,true];
+  return[Math.round((130+14*km)/10)*10,true];
+}
+
+/* routing */
+function route(fromCx,toCx,pen){
+  const N=ST.length,dist=new Float64Array(N).fill(1e9),prev=new Array(N),done=new Uint8Array(N);
+  const tgt=new Set(CX[toCx].nodes);
+  for(const s of CX[fromCx].nodes)dist[s]=0;
+  for(;;){let u=-1,b=1e9;for(let i=0;i<N;i++)if(!done[i]&&dist[i]<b){b=dist[i];u=i}
+    if(u<0)return null;if(tgt.has(u))return build(u,prev,fromCx);done[u]=1;
+    for(const e of ADJ[u]){const nd=dist[u]+e.t+(e.xfer?pen:0);if(nd<dist[e.to]){dist[e.to]=nd;prev[e.to]=[u,e]}}}
+}
+function build(end,prev,fromCx){
+  const edges=[];let u=end;while(prev[u]){edges.unshift(prev[u][1]);edges[0].from=prev[u][0];u=prev[u][0]}
+  const legs=[];
+  for(const e of edges){
+    if(e.xfer){legs.push({type:"x",at:e.from,to:e.to,t:e.t,walk:e.walk,out:e.out});continue}
+    const last=legs[legs.length-1];
+    if(last&&last.type==="r"&&last.line===e.line)last.nodes.push(e.to),last.t+=e.t,last.d+=e.d;
+    else legs.push({type:"r",line:e.line,nodes:[e.from,e.to],t:e.t,d:e.d,dir:e.dir});
+  }
+  while(legs.length&&legs[0].type==="x")legs.shift();while(legs.length&&legs[legs.length-1].type==="x")legs.pop();
+  /* fares: group consecutive rides of the same company with in-station changes */
+  let fares=[],cur=null;
+  legs.forEach(l=>{if(l.type==="x"){if(l.out)cur=null;return}
+    const op=LN[l.line].op;if(cur&&cur.op===op&&op!=="Bus"&&LN[l.line].k!=="tram"){cur.km+=l.d;cur.legs.push(l)}else{cur={op,km:l.d,legs:[l],line:LN[l.line]};fares.push(cur)}});
+  let total=0,approx=false;
+  fares.forEach((f,i)=>{const[v,a]=fareOf(f.op,f.km,f.line);f.v=v;f.a=a;total+=v;approx=approx||a;f.legs[0].fare=f;
+    if(i&&((fares[i-1].op==="Metro"&&f.op==="Toei")||(fares[i-1].op==="Toei"&&f.op==="Metro"))){total-=70;f.disc=1}});
+  const t=legs.reduce((a,l)=>a+l.t,0);
+  return{legs,total,approx,t:Math.round(t),changes:legs.filter(l=>l.type==="x").length};
+}
+
+/* ---- places ---- */
+
+/* ---- the trip open in the app (if any) ---- */
+const TRIP=(()=>{try{const a=localStorage.getItem("tp:active")||(JSON.parse(localStorage.getItem("tp:trips")||"[]")[0]||{}).id;return a?JSON.parse(localStorage.getItem("tp:trip:"+a)):null}catch(e){return null}})();
+const inArea=p=>p&&isFinite(p.lat)&&p.lat>34.9&&p.lat<36.2&&p.lon>138.3&&p.lon<140.4;
+const TP=TRIP&&TRIP.places||{};
+const HOME_P=TRIP&&inArea(TP[TRIP.home])?TP[TRIP.home]:null;
+const HOME_N=HOME_P?(TRIP.homeLabel||HOME_P.name)+" (home)":"Tokyo Station (start)";
+const HOME_SHORT=HOME_P?(TRIP.homeLabel||HOME_P.name):"Start";
+const PLACES=[
+ [HOME_N,HOME_P?HOME_P.lat:35.6812,HOME_P?HOME_P.lon:139.7671,HOME_P?"":"Tokyo",""],
+ ["Shibuya Crossing",35.6595,139.7005,"Shibuya",""],["Shibuya Sky",35.6583,139.7022,"Shibuya",""],
+ ["Meiji Jingū",35.6764,139.6993,"Harajuku",""],["Takeshita Street",35.6717,139.7036,"Harajuku",""],["Kiddy Land",35.6684,139.7073,"Meiji-jingumae",""],
+ ["Sensō-ji",35.7148,139.7967,"Asakusa",""],["Tokyo Skytree",35.7101,139.8107,"Oshiage",""],["Tokyo Tower",35.6586,139.7454,"Akabanebashi",""],
+ ["Imperial Palace East Gardens",35.6852,139.7553,"Otemachi","Exit C13a"],["Hie Shrine",35.6749,139.7396,"Tameike-sanno",""],
+ ["Akihabara Electric Town",35.6995,139.7712,"Akihabara",""],["Ueno Park",35.7155,139.7730,"Ueno",""],["Ameyoko market",35.7101,139.7745,"Okachimachi",""],
+ ["Ginza",35.6717,139.7650,"Ginza",""],["Tsukiji Outer Market",35.6655,139.7707,"Tsukiji",""],["teamLab Planets",35.6491,139.7898,"Shin-Toyosu",""],
+ ["Odaiba (Gundam)",35.6250,139.7756,"Daiba",""],["Roppongi Hills",35.6605,139.7292,"Roppongi",""],["Shinjuku Gyoen",35.6852,139.7100,"Shinjuku-gyoemmae",""],
+ ["Omoide Yokochō",35.6930,139.6995,"Shinjuku",""],["Kabukichō & Don Quijote",35.6940,139.7027,"Seibu-Shinjuku",""],["Shimokitazawa",35.6616,139.6680,"Shimo-kitazawa",""],
+ ["Sunshine City",35.7289,139.7193,"Higashi-ikebukuro",""],["Nakameguro",35.6440,139.6990,"Naka-meguro",""],["Kichijōji & Inokashira Park",35.6997,139.5729,"Kichijoji",""],
+ ["Tokyo Disneyland",35.6329,139.8804,"Maihama",""],["Yokohama Chinatown",35.4437,139.6460,"Motomachi-Chukagai",""],["Tanpopo House",35.7123,139.7046,"Takadanobaba",""],
+ ["Haneda Airport T3",35.5494,139.7681,"Haneda Airport Terminal 3",""],
+ ["Lake Kawaguchi",35.5100,138.7650,"Kawaguchiko","Red Line bus from the station"],["Panoramic Ropeway",35.5009,138.7720,"Kawaguchiko","10 min walk"],["Ōishi Park",35.5197,138.7536,"Kawaguchiko","Red Line bus ~25 min"]
+].concat(Object.entries(TP).filter(([k,p])=>k!==(TRIP&&TRIP.home)&&inArea(p)).map(([k,p])=>[p.name,p.lat,p.lon,"",""]))
+ .filter((p,i,a)=>a.findIndex(q=>q[0]===p[0])===i)
+ .map(p=>({n:p[0],lat:p[1],lon:p[2],cx:findCx(p[3],p[1],p[2]),note:p[4]}));
+function findCx(name,lat,lon){const k=norm(name);let best=null,bd=1e9;for(const c of CX){const d=hav(c.lat,c.lon,lat,lon);if(c.nk===k&&d<bd){bd=d;best=c}}
+  if(best)return best.id;for(const c of CX){const d=hav(c.lat,c.lon,lat,lon);if(d<bd){bd=d;best=c}}return best.id}
+const HOME=PLACES[0];
+
+/* ---- map ---- */
+const svg=$("#map"),box=$("#mapbox"),pop=$("#pop");
+const KX=111.32*Math.cos(35.6*Math.PI/180),KY=110.57,wpt=(lat,lon)=>[lon*KX,-lat*KY];
+let W0=0,H0=0,view={x:0,y:0,s:30},rv=null,userMoved=false,cur=null,selLine=null,curView="tokyo";
+const VIEWS={tokyo:[[35.735,139.665],[35.625,139.80]],wide:[[35.80,139.56],[35.44,139.90]],fuji:[[35.74,138.72],[35.47,139.82]]};
+function fitB(la0,lo0,la1,lo1,pad=44){const a=wpt(la0,lo0),c=wpt(la1,lo1);const x0=Math.min(a[0],c[0]),x1=Math.max(a[0],c[0]),y0=Math.min(a[1],c[1]),y1=Math.max(a[1],c[1]);
+  const top=84,s=Math.min((W0-2*pad)/Math.max(x1-x0,.3),(H0-pad-top)/Math.max(y1-y0,.3));view={x:(x0+x1)/2,y:(y0+y1)/2-(top-pad)/2/s,s:Math.max(2,Math.min(500,s))};userMoved=false;draw()}
+const fit=b=>fitB(b[0][0],b[0][1],b[1][0],b[1][1]);
+const sp=(lat,lon)=>{const w=wpt(lat,lon);return[(w[0]-view.x)*view.s+W0/2,(w[1]-view.y)*view.s+H0/2]};
+function offsetLine(pts,d){if(!d||pts.length<2)return pts;return pts.map((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return[p[0]-dy/l*d,p[1]+dx/l*d]})}
+const path=pts=>pts.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+","+p[1].toFixed(1)).join("");
+const nodePt=i=>sp(ST[i].lat,ST[i].lon);
+const ALWAYS=new Set(["shinjuku","tokyo","shibuya","kawaguchiko","otsuki","hanedaairportterminal3","shinokubo","ikebukuro","ueno","shinagawa","yokohama","hachioji"]);
+function draw(){
+  if(!W0)return;rv={...view};const s=view.s,o=[],sc=Math.min(1,Math.max(.5,s/30)),lw=Math.max(1.8,Math.min(5,s/9));
+  o.push(`<rect width="${W0}" height="${H0}" fill="var(--water)"/><g id="world">`);
+  o.push(`<path d="${path(LAND.map(p=>sp(p[1],p[0])))}Z" fill="var(--land)" stroke="var(--line)"/>`);
+  const fz=sp(35.3606,138.7274);o.push(`<path d="M${fz[0]-16},${fz[1]+10}L${fz[0]},${fz[1]-10}L${fz[0]+16},${fz[1]+10}Z" fill="var(--muted)" opacity=".5"/><text x="${fz[0]}" y="${fz[1]+26}" text-anchor="middle" font-size="13">Mt. Fuji</text>`);
+  const dim=(cur||selLine!=null)?.22:1;
+  LN.forEach((l,i)=>{const st=l.st.slice();if(l.loop)st.push(st[0]);const pts=offsetLine(st.map(nodePt),(ROLE[l.id]||0)*sc),d=path(pts),on=selLine===i;
+    o.push(`<path d="${d}" fill="none" stroke="${l.c}" stroke-width="${on?lw+3:lw}" stroke-linejoin="round" stroke-linecap="round" ${l.k==="bus"?`stroke-dasharray="${lw*2} ${lw*1.4}"`:""} opacity="${on?1:dim}"/><path d="${d}" fill="none" stroke="transparent" stroke-width="16" data-k="ln:${i}"/>`)});
+  const marks=[],used=new Set();
+  if(cur){cur.legs.forEach(l=>{if(l.type==="x"){const a=nodePt(l.at),b=nodePt(l.to);if(Math.hypot(a[0]-b[0],a[1]-b[1])>3)o.push(`<path d="${path([a,b])}" stroke="var(--ink)" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>`);return}
+      const ln=LN[l.line],pts=offsetLine(l.nodes.map(nodePt),(ROLE[ln.id]||0)*sc),d=path(pts);l.nodes.forEach(n=>used.add(cxOf[n]));
+      o.push(`<path d="${d}" fill="none" stroke="var(--card)" stroke-width="${lw+7}" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${ln.c}" stroke-width="${lw+3.5}" stroke-linejoin="round" stroke-linecap="round" ${ln.k==="bus"?`stroke-dasharray="${lw*2} ${lw*1.2}"`:""}/>`);
+      const m=pts[Math.floor((pts.length-1)/2)],m2=pts[Math.ceil((pts.length-1)/2)];marks.push([(m[0]+m2[0])/2,(m[1]+m2[1])/2,l.num])})}
+  const labels=[];
+  CX.forEach(c=>{const p=sp(c.lat,c.lon);if(p[0]<-30||p[1]<-30||p[0]>W0+30||p[1]>H0+30)return;const nl=c.lines.length,hub=nl>1;
+    const on=used.has(c.id),endp=cur&&(c.id===cur.from||c.id===cur.to);
+    if(!hub&&s<14&&!on&&!ALWAYS.has(c.nk))return;
+    const r=endp?7:hub?Math.max(2.8,Math.min(6,lw*.7+nl*.4)):Math.max(1.8,lw*.5);
+    o.push(`<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="${endp?"var(--torii)":"var(--stn)"}" stroke="${endp?"var(--card)":"var(--ink)"}" stroke-width="${hub||endp?1.6:1}" opacity="${cur&&!on?.45:1}"/><circle cx="${p[0]}" cy="${p[1]}" r="13" fill="transparent" data-k="cx:${c.id}"/>`);
+    const pri=endp?-1:ALWAYS.has(c.nk)?0:on?1:nl>=4?2:nl>=2?3:4,need=[0,0,8,14,30,60][pri+1];
+    if(s>=need)labels.push([p,c.n,pri,r,endp||pri<=0||(on&&pri<=1)?600:400,"cx:"+c.id]);});
+  /* home + places */
+  PLACES.forEach((pl,i)=>{const p=sp(pl.lat,pl.lon);if(p[0]<-20||p[1]<-20||p[0]>W0+20||p[1]>H0+20)return;
+    if(i===0){o.push(`<g data-k="pl:0"><circle cx="${p[0]}" cy="${p[1]}" r="12" fill="var(--torii)"/><path d="M${p[0]-5.5},${p[1]+4.5}V${p[1]-1}L${p[0]},${p[1]-6}L${p[0]+5.5},${p[1]-1}V${p[1]+4.5}Z" fill="#fff"/></g>`);if(s>=10)labels.push([p,HOME_SHORT,-1,12,600,"pl:0",1]);return}
+    if(s<45)return;o.push(`<g data-k="pl:${i}"><rect x="${p[0]-5}" y="${p[1]-5}" width="10" height="10" rx="2" transform="rotate(45 ${p[0]} ${p[1]})" fill="var(--torii)" stroke="var(--card)" stroke-width="1.5"/><circle cx="${p[0]}" cy="${p[1]}" r="14" fill="transparent"/></g>`);
+    if(s>=90)labels.push([p,pl.n,5,7,600,"pl:"+i,1])});
+  for(const m of marks)o.push(`<circle cx="${m[0]}" cy="${m[1]}" r="11" fill="var(--ink)"/><text x="${m[0]}" y="${m[1]+4.5}" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--paper);stroke:none">${m[2]}</text>`);
+  labels.sort((a,b)=>a[2]-b[2]);const boxes=[];
+  for(const[c,txt,pri,r,fw,k,poi]of labels){const fs=pri<=0?14:pri<=2?13:12,w=txt.length*fs*.55;let ok=null;
+    for(const sd of["r","l","t","b"]){let x,y,anc;if(sd==="r"){x=c[0]+r+4;y=c[1]+fs*.35;anc="start"}else if(sd==="l"){x=c[0]-r-4;y=c[1]+fs*.35;anc="end"}else if(sd==="t"){x=c[0];y=c[1]-r-5;anc="middle"}else{x=c[0];y=c[1]+r+fs;anc="middle"}
+      const bx=anc==="start"?x:anc==="end"?x-w:x-w/2,b=[bx,y-fs,bx+w,y+3];if(!boxes.some(q=>b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1])){ok=[x,y,anc,b];break}}
+    if(!ok)continue;boxes.push(ok[3]);o.push(`<text x="${ok[0]}" y="${ok[1]}" text-anchor="${ok[2]}" font-size="${fs}" font-weight="${fw}" ${poi?'style="fill:var(--torii)"':""} data-k="${k}">${esc(txt)}</text>`)}
+  o.push("</g>");svg.innerHTML=o.join("");
+}
+/* gestures: transform during the gesture, full redraw after */
+function liveXform(){const g=svg.querySelector("#world");if(!g||!rv)return;const k=view.s/rv.s;
+  g.setAttribute("transform",`translate(${W0/2-W0/2*k+(rv.x-view.x)*view.s},${H0/2-H0/2*k+(rv.y-view.y)*view.s}) scale(${k})`)}
+const ptrs=new Map();let start=null,downK=null,moved=0,wheelT=0;
+function zoomAt(f,cx,cy){const wx=(cx-W0/2)/view.s+view.x,wy=(cy-H0/2)/view.s+view.y,ns=Math.max(2,Math.min(500,view.s*f));view={s:ns,x:wx-(cx-W0/2)/ns,y:wy-(cy-H0/2)/ns};userMoved=true}
+svg.addEventListener("pointerdown",e=>{svg.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);if(ptrs.size===1)moved=0;
+  downK=ptrs.size===1?(e.target.closest("[data-k]")?.dataset.k||null):null;start={v:{...view},p:[...ptrs.values()].map(p=>[...p])};$("#hint").hidden=true});
+svg.addEventListener("pointermove",e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);const ps=[...ptrs.values()];
+  if(ps.length===1&&start.p.length===1){const dx=ps[0][0]-start.p[0][0],dy=ps[0][1]-start.p[0][1];moved=Math.max(moved,Math.hypot(dx,dy));if(moved<6)return;view={...start.v,x:start.v.x-dx/start.v.s,y:start.v.y-dy/start.v.s}}
+  else if(ps.length>=2&&start.p.length>=2){moved=99;const d0=Math.hypot(start.p[0][0]-start.p[1][0],start.p[0][1]-start.p[1][1])||1,d1=Math.hypot(ps[0][0]-ps[1][0],ps[0][1]-ps[1][1]);
+    const c0=[(start.p[0][0]+start.p[1][0])/2,(start.p[0][1]+start.p[1][1])/2],c1=[(ps[0][0]+ps[1][0])/2,(ps[0][1]+ps[1][1])/2];
+    const ns=Math.max(2,Math.min(500,start.v.s*d1/d0)),wx=(c0[0]-W0/2)/start.v.s+start.v.x,wy=(c0[1]-H0/2)/start.v.s+start.v.y;view={s:ns,x:wx-(c1[0]-W0/2)/ns,y:wy-(c1[1]-H0/2)/ns}}
+  userMoved=true;liveXform()});
+const up=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
+  if(ptrs.size===0){if(moved<6&&downK)tap(downK);else if(moved>=6)draw()}
+  start={v:{...view},p:[...ptrs.values()].map(p=>[...p])}};
+svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
+svg.addEventListener("wheel",e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*.0015),e.offsetX,e.offsetY);liveXform();clearTimeout(wheelT);wheelT=setTimeout(draw,120)},{passive:false});
+$("#zin").onclick=()=>{zoomAt(1.6,W0/2,H0/2);draw()};$("#zout").onclick=()=>{zoomAt(1/1.6,W0/2,H0/2);draw()};
+$("#zhome").onclick=()=>{const w=wpt(HOME.lat,HOME.lon);view={x:w[0],y:w[1],s:Math.max(view.s,70)};userMoved=true;draw()};
+document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>setView(b.dataset.view));
+function setView(v){curView=v;document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===v));fit(VIEWS[v])}
+function refit(){if(cur)fitRoute();else if(selLine!=null)fitLine(selLine);else setView(curView)}
+new ResizeObserver(()=>{const r=box.getBoundingClientRect();W0=r.width;H0=r.height;if(!userMoved)refit();else draw()}).observe(box);
+function fitRoute(){const cs=[];cur.legs.forEach(l=>(l.nodes||[l.at,l.to]).forEach(n=>cs.push(ST[n])));
+  const la=cs.map(c=>c.lat),lo=cs.map(c=>c.lon);fitB(Math.max(...la),Math.min(...lo),Math.min(...la),Math.max(...lo),50);
+  document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",false))}
+function fitLine(i){const cs=LN[i].st.map(n=>ST[n]);const la=cs.map(c=>c.lat),lo=cs.map(c=>c.lon);fitB(Math.max(...la),Math.min(...lo),Math.min(...la),Math.max(...lo),40)}
+
+/* ---- popups ---- */
+const pillHTML=l=>`<span class="pill" style="background:${l.c};${["#FFD400","#FCC70D","#B5B5AC","#B0BF1E","#C1A470"].includes(l.c)?"color:#1a1a1a":""}">${esc(l.s)}</span>`;
+function popup(h){pop.innerHTML=`<button class="x" aria-label="Close">×</button>`+h;pop.hidden=false;pop.querySelector(".x").onclick=()=>{pop.hidden=true;if(selLine!=null){selLine=null;draw()}}}
+function tap(k){const[t,v]=k.split(":"),i=+v;
+  if(t==="ln"){selLine=i;cur=null;fitLine(i);const l=LN[i];
+    popup(`<h3>${pillHTML(l)}${esc(l.n)}</h3><div class="muted" style="font-size:14px">${esc(l.ja)} · ${esc(l.op==="Bus"?"Highway bus":l.op)} · ${esc(l.t0)} ↔ ${esc(l.t1)}</div>${l.note?`<div style="font-size:14px;margin-top:4px">${esc(l.note)}</div>`:""}<div class="muted" style="font-size:13px;margin-top:4px">${l.st.length} stations shown${l.st.length<12?"":""}</div>`);return}
+  if(t==="cx"){const c=CX[i];
+    popup(`<h3>${esc(c.n)} <span class="muted" style="font-weight:400;font-size:15px">${esc(c.ja)}</span></h3><div class="acts" style="margin-top:4px">${c.lines.map(li=>`<button class="btn" data-line="${li}" style="min-height:34px;padding:4px 8px">${pillHTML(LN[li])}${esc(LN[li].n.replace(/ Line$/,""))}</button>`).join("")}</div><div class="acts"><button class="btn" data-set="from">Route from here</button><button class="btn pri" data-set="to">Route to here</button></div>`);
+    pop.querySelectorAll("[data-line]").forEach(b=>b.onclick=()=>tap("ln:"+b.dataset.line));
+    pop.querySelectorAll("[data-set]").forEach(b=>b.onclick=()=>{setEnd(b.dataset.set,{cx:i,label:c.n});pop.hidden=true});return}
+  if(t==="pl"){const p=PLACES[i],c=CX[p.cx];
+    popup(`<h3>${esc(p.n)}</h3><div class="muted" style="font-size:14px">Nearest station: ${esc(c.n)}${p.note?" · "+esc(p.note):""}</div><div class="acts"><button class="btn" data-set="from">Route from here</button><button class="btn pri" data-set="to">Route to here</button></div>`);
+    pop.querySelectorAll("[data-set]").forEach(b=>b.onclick=()=>{setEnd(b.dataset.set,{cx:p.cx,label:p.n,place:i});pop.hidden=true})}
+}
+
+/* ---- finder ---- */
+let ends={from:{cx:HOME.cx,label:HOME_N,place:0},to:null};
+try{const s=JSON.parse(localStorage.getItem("tmap-ends")||"null");if(s&&s.from&&CX[s.from.cx])ends=s}catch(e){}
+const inp={from:$("#fFrom"),to:$("#fTo")},sug={from:$("#sFrom"),to:$("#sTo")};
+function setEnd(which,v){ends[which]=v;inp[which].value=v?v.label:"";sug[which].hidden=true;try{localStorage.setItem("tmap-ends",JSON.stringify(ends))}catch(e){}showTab("find");run(true)}
+function search(q){const k=norm(q);if(!k)return[];const out=[];
+  PLACES.forEach((p,i)=>{if(norm(p.n).includes(k))out.push({cx:p.cx,label:p.n,place:i,sub:"near "+CX[p.cx].n,score:norm(p.n).startsWith(k)?0:2})});
+  CX.forEach(c=>{if(c.nk.includes(k)||c.ja.includes(q.trim()))out.push({cx:c.id,label:c.n,sub:c.ja,lines:c.lines,score:(c.nk.startsWith(k)?0:2)-Math.min(c.lines.length,5)*.1})});
+  return out.sort((a,b)=>a.score-b.score).slice(0,9)}
+for(const w of["from","to"]){
+  inp[w].addEventListener("input",()=>{const r=search(inp[w].value);sug[w].hidden=!r.length;
+    sug[w].innerHTML=r.map((x,j)=>`<button data-j="${j}"><span><b>${esc(x.label)}</b><br><small class="muted">${esc(x.sub)}</small></span><span class="dots">${(x.lines||[]).slice(0,8).map(li=>`<i class="dot" style="background:${LN[li].c}"></i>`).join("")}</span></button>`).join("");
+    sug[w].querySelectorAll("button").forEach(b=>b.onclick=()=>{const x=r[+b.dataset.j];setEnd(w,{cx:x.cx,label:x.label,place:x.place})})});
+  inp[w].addEventListener("focus",()=>inp[w].select());
+  inp[w].addEventListener("keydown",e=>{if(e.key==="Enter"){const f=sug[w].querySelector("button");if(f)f.click()}});
+}
+document.addEventListener("pointerdown",e=>{if(!e.target.closest(".field"))for(const w of["from","to"]){sug[w].hidden=true;inp[w].value=ends[w]?ends[w].label:""}});
+document.querySelectorAll("[data-clr]").forEach(b=>b.onclick=()=>{const w=b.dataset.clr==="fFrom"?"from":"to";ends[w]=null;inp[w].value="";inp[w].focus();cur=null;$("#res").innerHTML="";draw()});
+$("#swap").onclick=()=>{[ends.from,ends.to]=[ends.to,ends.from];inp.from.value=ends.from?ends.from.label:"";inp.to.value=ends.to?ends.to.label:"";run(true)};
+const QUICK=[HOME_N,"Shibuya Crossing","Sensō-ji","Akihabara Electric Town","Tokyo Skytree","Ginza","Tokyo Tower","teamLab Planets","Haneda Airport T3","Lake Kawaguchi"];
+$("#chips").innerHTML=`<span class="muted" style="font-size:14px;align-self:center">Go to:</span>`+QUICK.map(n=>{const i=PLACES.findIndex(p=>p.n===n);return `<button class="chip${i===0?" home":""}" data-q="${i}">${esc(i===0?"Home":n)}</button>`}).join("");
+document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const p=PLACES[+b.dataset.q];setEnd("to",{cx:p.cx,label:p.n,place:+b.dataset.q})});
+
+let results=[];
+function run(scroll){
+  const r=$("#res");if(!ends.from||!ends.to){cur=null;r.innerHTML=`<p class="muted">Pick where you're going, or tap any station on the map.</p>`;draw();return}
+  if(ends.from.cx===ends.to.cx){cur=null;r.innerHTML=`<p class="muted">Those are at the same station. Walk it!</p>`;draw();return}
+  const a=route(ends.from.cx,ends.to.cx,6),b=route(ends.from.cx,ends.to.cx,16);
+  results=[a];if(b&&a&&(b.changes<a.changes)&&b.t-a.t<=25)results.push(b);
+  if(!a){r.innerHTML=`<p class="muted">No route found on these lines.</p>`;cur=null;draw();return}
+  results.forEach(x=>{x.from=ends.from.cx;x.to=ends.to.cx;let n=0;x.legs.forEach(l=>{if(l.type==="r")l.num=++n})});
+  r.innerHTML=results.map((x,i)=>cardHTML(x,i)).join("")+`<p class="muted" style="font-size:13px">Times are estimates without waiting for the train. Fares marked ~ are approximate.</p>`;
+  r.querySelectorAll(".route").forEach(el=>el.onclick=e=>{if(e.target.closest("a"))return;pick(+el.dataset.i)});
+  pick(0);if(scroll&&innerWidth<900)box.scrollIntoView({behavior:"smooth"});
+}
+function pick(i){cur=results[i];selLine=null;pop.hidden=true;document.querySelectorAll("#res .route").forEach(el=>el.classList.toggle("on",+el.dataset.i===i));fitRoute()}
+const fmtT=m=>m>=60?`${Math.floor(m/60)} h ${m%60} min`:`${m} min`;
+function cardHTML(x,i){
+  const F=ends.from,T=ends.to;const fromPl=F.place!=null?PLACES[F.place]:null,toPl=T.place!=null?PLACES[T.place]:null;
+  const steps=[];
+  if(fromPl&&F.place===0)steps.push(`<li><span class="n chg">⌂</span><span>Walk to ${esc(ST[x.legs[0].nodes[0]].n)}<br><small>${Math.max(1,Math.round(hav(HOME.lat,HOME.lon,ST[x.legs[0].nodes[0]].lat,ST[x.legs[0].nodes[0]].lon)*1000/70))} min from ${esc(HOME_SHORT)}</small></span><span></span></li>`);
+  x.legs.forEach(l=>{
+    if(l.type==="x"){const a=ST[l.at],b=ST[l.to],same=cxOf[l.at]===cxOf[l.to];
+      steps.push(`<li><span class="n chg">↔</span><span>${same?`Change at ${esc(CX[cxOf[l.at]].n)}`:`Walk from ${esc(a.n)} to ${esc(b.n)}`}<br><small>${same?"Follow signs for the next line":"Exit and walk"}${l.walk>.15?` · about ${Math.round(l.walk*1000/10)*10} m`:""} · ~${Math.round(l.t)} min</small></span><span></span></li>`);return}
+    const ln=LN[l.line],a=ST[l.nodes[0]],b=ST[l.nodes[l.nodes.length-1]],n=l.nodes.length-1;
+    let dir;if(ln.loop){dir=`via ${ST[l.nodes[1]].n}`}else dir=`toward ${l.dir>0?ln.t1:ln.t0}`;
+    const f=l.fare;const fare=f?`${f.a?"~":""}¥${f.v.toLocaleString("en-US")}${f.disc?"<br><small>−¥70 Metro/Toei</small>":""}`:"";
+    steps.push(`<li><span class="n">${l.num}</span><span>${pillHTML(ln)}<b>${esc(a.n)} → ${esc(b.n)}</b><br><small>${esc(ln.n)}, ${esc(dir)} · ${ln.k==="bus"?"":n+" stop"+(n>1?"s":"")+" · "}~${Math.round(l.t)} min${f&&f.legs.length>1?" · one fare with the next ride":""}</small>${ln.note?`<br><small>${esc(ln.note)}</small>`:""}</span><span class="fare">${fare}</span></li>`)});
+  if(toPl&&toPl.note)steps.push(`<li><span class="n chg">→</span><span>${esc(toPl.n)}<br><small>${esc(toPl.note)}</small></span><span></span></li>`);
+  const o=ST[x.legs[0].nodes[0]],d=ST[x.legs[x.legs.length-1].nodes.slice(-1)[0]];
+  const gm=`https://www.google.com/maps/dir/?api=1&origin=${fromPl?fromPl.lat+","+fromPl.lon:o.lat+","+o.lon}&destination=${toPl?toPl.lat+","+toPl.lon:d.lat+","+d.lon}&travelmode=transit`;
+  const extra=tipsFor(x);
+  return `<article class="route" data-i="${i}"><span class="tag">${i?"Fewer changes":"Fastest"}</span><h3><span class="big">~${fmtT(x.t)} · <b>${x.approx?"~":""}¥${x.total.toLocaleString("en-US")}</b></span><span class="muted" style="font-weight:400;font-size:14px;align-self:center">${x.changes?x.changes+" change"+(x.changes>1?"s":""):"No changes"}</span></h3><ul class="legs">${steps.join("")}</ul>${extra}<div class="acts"><a class="btn" href="${gm}">Live times in Google Maps ↗</a></div></article>`;
+}
+function tipsFor(x){const t=[],ids=new Set(x.legs.filter(l=>l.type==="r").map(l=>LN[l.line].id));
+  if(ids.has("Fujikyu.Fujikyu")&&ids.has("JR-East.Chuo"))t.push("Faster option: the Fuji Excursion limited express runs Shinjuku → Kawaguchiko in about 2 h without changing (¥4,200 with a reserved seat, book on Eki-net). At Ōtsuki on local trains, tap out of JR and into Fujikyū at the transfer gate.");
+  if(ids.has("Bus.Kawaguchiko"))t.push("The bus leaves from Busta Shinjuku, on top of Shinjuku Station's New South Exit. Prefer the train? The Fuji Excursion takes about 2 h (¥4,200, reserved seat).");
+  if(ids.has("Keikyu.Airport"))t.push("At Shinagawa, use the JR → Keikyū transfer gate and take a train showing 羽田空港 Haneda Airport.");
+  if(ids.has("TokyoMonorail.HanedaAirport"))t.push("The monorail starts at Hamamatsuchō; follow the blue monorail signs from the JR gates.");
+  return t.length?`<ul class="tips">${t.map(s=>`<li>${esc(s)}</li>`).join("")}</ul>`:""}
+
+/* ---- lines tab ---- */
+const OPN={JR:"JR East",Metro:"Tokyo Metro",Toei:"Toei subway",Bus:"Bus"};
+$("#t-lines").innerHTML=`<p class="muted" style="font-size:14px">Tap a line to light it up on the map.</p>`+["JR","Metro","Toei","other"].map(g=>{const ls=LN.map((l,i)=>[l,i]).filter(([l])=>g==="other"?!["JR","Metro","Toei"].includes(l.op):l.op===g);
+  return `<h2 class="grp">${g==="other"?"Private lines, monorail & buses":OPN[g]}</h2>`+ls.map(([l,i])=>`<button class="lineitem" data-ln="${i}"><i style="background:${l.c}"></i><b>${esc(l.n)} <span class="muted" style="font-weight:400">${esc(l.ja)}</span></b><small>${esc(l.op==="JR"||l.op==="Metro"||l.op==="Toei"?"":l.op+" · ")}${esc(l.t0)} ↔ ${esc(l.t1)}</small></button>`).join("")}).join("");
+document.querySelectorAll("[data-ln]").forEach(b=>b.onclick=()=>{tap("ln:"+b.dataset.ln);if(innerWidth<900)box.scrollIntoView({behavior:"smooth"})});
+
+/* ---- my plan (optional) ---- */
+const PLAN=(()=>{if(!TRIP||!Array.isArray(TRIP.days))return[];const out=[];
+  const nameOf=k=>k===TRIP.home?HOME_N:TP[k].name;
+  for(const d of TRIP.days){const evs=(d.events||[]).filter(e=>inArea(TP[e.place]));if(!evs.length)continue;
+    let seq=[];const st=inArea(TP[d.start])?d.start:(HOME_P?TRIP.home:null);if(st)seq.push({k:st});
+    evs.forEach(e=>seq.push({k:e.place,t:e.time,title:e.title}));
+    const en=inArea(TP[d.end])?d.end:null;if(en)seq.push({k:en});
+    seq=seq.filter((x,i)=>i===0||x.k!==seq[i-1].k);
+    const trips=[];for(let i=1;i<seq.length;i++){const a=TP[seq[i-1].k],b=TP[seq[i].k];if(hav(a.lat,a.lon,b.lat,b.lon)<1.2)continue;
+      trips.push([nameOf(seq[i-1].k),nameOf(seq[i].k),[seq[i].t,seq[i].title].filter(Boolean).join(" · ")])}
+    if(trips.length)out.push([d.label||d.date,d.short||d.title||"",d.alert?String(d.alert).replace(/<[^>]+>/g,""):"",trips,d.date])}
+  return out})();
+let planDay=0;{try{const td=new Intl.DateTimeFormat("en-CA",{timeZone:(TRIP&&TRIP.timezone)||"Asia/Tokyo"}).format(new Date());const i=PLAN.findIndex(p=>p[4]>=td);if(i>=0)planDay=i}catch(e){}}
+if(!PLAN.length){const b=document.querySelector('[data-tab="plan"]');if(b)b.hidden=true}
+function renderPlan(){const d=PLAN[planDay];if(!d)return;
+  $("#t-plan").innerHTML=`<p class="muted" style="font-size:14px;margin:10px 0 0">From the trip open in the app. Tap a trip to load it into the route finder.</p><div class="days">${PLAN.map((p,i)=>`<button class="day" data-pd="${i}" aria-pressed="${i===planDay}"><small>${p[0]}</small><span>${esc(p[1])}</span></button>`).join("")}</div>${d[2]?`<div class="warn"><b>Before you go:</b> ${esc(d[2])}</div>`:""}`+
+    d[3].map((t,j)=>`<div class="trip">${t[0]?`<b>${esc(t[0])} → ${esc(t[1])}</b>`:""}${t[2]?`<p class="muted">${esc(t[2])}</p>`:""}${t[0]?`<div class="acts"><button class="btn pri" data-tr="${j}">Show route</button></div>`:""}</div>`).join("");
+  document.querySelectorAll("[data-pd]").forEach(b=>b.onclick=()=>{planDay=+b.dataset.pd;renderPlan()});
+  document.querySelectorAll("[data-tr]").forEach(b=>b.onclick=()=>{const t=d[3][+b.dataset.tr];const pf=PLACES.findIndex(p=>p.n===t[0]),pt=PLACES.findIndex(p=>p.n===t[1]);
+    const mk=(i,n)=>i>=0?{cx:PLACES[i].cx,label:PLACES[i].n,place:i}:{cx:findCx(n,35.68,139.76),label:n};
+    ends.from=mk(pf,t[0]);inp.from.value=ends.from.label;setEnd("to",mk(pt,t[1]))})}
+renderPlan();
+
+function showTab(t){document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));["find","lines","fares","plan"].forEach(x=>$("#t-"+x).hidden=x!==t)}
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+inp.from.value=ends.from?ends.from.label:"";inp.to.value=ends.to?ends.to.label:"";
+run(false);
+}
+</script>
+</body>
+</html>
