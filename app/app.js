@@ -337,6 +337,7 @@
     const ug = $("#urlGo"); if (ug) ug.onclick = async () => { try { const r = await fetch($("#url").value.trim()); afterImport(Store.importText(await r.text())); } catch { toast(T.importBad); } };
   }
   function download(name, text) {
+    if (window.TripApp) { window.TripApp.saveFile(name, text); return; }  // Android app
     const blob = new Blob([text], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -365,6 +366,7 @@
     main.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => { setLang(b.dataset.lang); renderNav(); route(); });
     const offl = $("#offl");
     if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistration().then(r => { offl.textContent = r && r.active ? "✓ " + T.saveOffline : T.notOffline; });
+    if (window.TripApp) { $("#upd").onclick = () => { location.href = "https://github.com/gustavoarechigajr/Trip-planner/releases/latest"; }; offl.textContent = "✓ " + T.saveOffline; return; }
     $("#upd").onclick = async () => {
       const r = "serviceWorker" in navigator && await navigator.serviceWorker.getRegistration();
       if (!r) { location.reload(); return; }
@@ -377,7 +379,8 @@
   /* ---------- start ---------- */
   document.documentElement.lang = T.lang;
   renderNav(); netBadge(); route();
-  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  window.tripImportText = text => afterImport(Store.importText(text));  // used by the Android app for opened/shared files
+  if ("serviceWorker" in navigator && location.protocol !== "file:" && !window.TripApp) {
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register("sw.js").catch(() => { });
     let reloaded = false;
